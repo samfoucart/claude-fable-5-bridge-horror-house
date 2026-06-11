@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bridge Horror House</title>
+<style>
+  :root {
+    --blood: #8c1414;
+    --bone: #cfc8b8;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: Georgia, 'Times New Roman', serif; color: var(--bone); }
+  canvas { display: block; }
+
+  /* ---------- full screen overlays ---------- */
+  .overlay {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center;
+    z-index: 10;
+  }
+  .hidden { display: none !important; }
+
+  /* permanent atmosphere layers */
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center,
+      rgba(0,0,0,0) 35%, rgba(0,0,0,0.55) 78%, rgba(0,0,0,0.92) 100%);
+  }
+  #grain {
+    position: fixed; inset: -100px; pointer-events: none; z-index: 6;
+    opacity: 0.07;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: grain 0.45s steps(4) infinite;
+  }
+  @keyframes grain {
+    0% { transform: translate(0,0); } 25% { transform: translate(-40px,30px); }
+    50% { transform: translate(30px,-45px); } 75% { transform: translate(-25px,-30px); }
+    100% { transform: translate(40px,35px); }
+  }
+
+  /* red damage / death flash */
+  #redflash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 8;
+    background: radial-gradient(ellipse at center, rgba(140,10,10,0.85), rgba(60,0,0,0.95));
+    opacity: 0; transition: opacity 0.12s linear;
+  }
+
+  /* jump scare face */
+  #scare {
+    position: fixed; inset: 0; z-index: 9; pointer-events: none;
+    display: flex; align-items: center; justify-content: center;
+    background: #000; opacity: 0;
+  }
+  #scare img { width: min(80vh, 90vw); image-rendering: auto; filter: contrast(1.25) brightness(1.05); }
+
+  /* ---------- title ---------- */
+  #title { background: rgba(0,0,0,0.55); z-index: 12; }
+  #title h1 {
+    font-size: clamp(42px, 9vw, 110px);
+    letter-spacing: 0.12em;
+    color: var(--blood);
+    text-shadow: 0 0 18px rgba(140,20,20,0.7), 0 0 60px rgba(140,20,20,0.35);
+    font-weight: 400;
+    animation: titleflicker 4.5s infinite;
+  }
+  @keyframes titleflicker {
+    0%, 100% { opacity: 1; } 92% { opacity: 1; }
+    93% { opacity: 0.4; } 94% { opacity: 1; } 96% { opacity: 0.55; } 97% { opacity: 1; }
+  }
+  #title p.sub { margin-top: 8px; font-size: 18px; letter-spacing: 0.35em; opacity: 0.7; text-transform: uppercase; }
+  #title .warn { margin-top: 28px; font-size: 14px; color: #9a8f7a; opacity: 0.8; }
+  .controls {
+    margin-top: 22px; font-size: 15px; line-height: 1.9; color: #b6ad9b; opacity: 0.85;
+  }
+  .controls b { color: var(--bone); }
+  button {
+    margin-top: 34px;
+    font-family: inherit; font-size: 20px; letter-spacing: 0.25em;
+    padding: 14px 52px; cursor: pointer;
+    color: var(--bone); background: transparent;
+    border: 1px solid rgba(207,200,184,0.45);
+    transition: all 0.25s;
+    text-transform: uppercase;
+  }
+  button:hover { background: var(--blood); border-color: var(--blood); color: #fff;
+    box-shadow: 0 0 30px rgba(140,20,20,0.6); }
+
+  /* ---------- pause / death / win ---------- */
+  #pause { background: rgba(0,0,0,0.72); }
+  #death { background: rgba(10,0,0,0.88); z-index: 13; }
+  #death h1 { font-size: clamp(40px, 8vw, 96px); color: var(--blood); letter-spacing: 0.1em;
+    text-shadow: 0 0 25px rgba(160,10,10,0.8); }
+  #death p, #win p, #pause p { margin-top: 16px; font-size: 18px; opacity: 0.75; font-style: italic; }
+  #win { background: rgba(2,6,2,0.9); z-index: 13; }
+  #win h1 { font-size: clamp(34px, 6vw, 72px); color: #9fb88a; letter-spacing: 0.08em; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 7; }
+  #keys { position: absolute; top: 22px; left: 26px; font-size: 17px; letter-spacing: 0.15em;
+    color: #cdba74; text-shadow: 0 0 8px #000; }
+  #keys .slot { opacity: 0.25; margin-right: 6px; }
+  #keys .slot.got { opacity: 1; text-shadow: 0 0 10px rgba(220,190,90,0.8); }
+  #objective {
+    position: absolute; top: 30px; left: 50%; transform: translateX(-50%);
+    font-size: 17px; font-style: italic; letter-spacing: 0.08em;
+    color: rgba(207,200,184,0.9); text-shadow: 0 0 10px #000;
+    opacity: 0; transition: opacity 1.2s; white-space: nowrap;
+  }
+  .bars { position: absolute; bottom: 26px; left: 26px; width: 210px; }
+  .bar { margin-top: 10px; }
+  .bar label { font-size: 11px; letter-spacing: 0.25em; text-transform: uppercase;
+    color: rgba(207,200,184,0.6); }
+  .bar .track { margin-top: 4px; height: 5px; background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12); }
+  .bar .fill { height: 100%; width: 100%; transition: width 0.2s linear; }
+  #batteryfill { background: linear-gradient(90deg, #6f5d1e, #d9b94a); }
+  #staminafill { background: linear-gradient(90deg, #4a1d1d, #a23b3b); }
+  #crosshair { position: absolute; top: 50%; left: 50%; width: 3px; height: 3px;
+    margin: -1.5px; border-radius: 50%; background: rgba(255,255,255,0.35); }
+</style>
+</head>
+<body>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+  <div id="redflash"></div>
+  <div id="scare"><img id="scareimg" alt="" /></div>
+
+  <div id="hud" class="hidden">
+    <div id="keys">
+      <span class="slot" id="key0">&#x1F5DD;</span><span class="slot" id="key1">&#x1F5DD;</span><span class="slot" id="key2">&#x1F5DD;</span>
+      <span style="font-size:13px;opacity:0.6;margin-left:6px;">KEYS</span>
+    </div>
+    <div id="objective"></div>
+    <div class="bars">
+      <div class="bar"><label>Flashlight</label>
+        <div class="track"><div class="fill" id="batteryfill"></div></div></div>
+      <div class="bar"><label>Stamina</label>
+        <div class="track"><div class="fill" id="staminafill"></div></div></div>
+    </div>
+    <div id="crosshair"></div>
+  </div>
+
+  <div id="title" class="overlay">
+    <h1>BRIDGE HORROR HOUSE</h1>
+    <p class="sub">No one hears you out here</p>
+    <div class="controls">
+      <b>WASD</b> move &nbsp;&middot;&nbsp; <b>Mouse</b> look &nbsp;&middot;&nbsp;
+      <b>Shift</b> sprint &nbsp;&middot;&nbsp; <b>F</b> flashlight
+      <br/>Find <b>3 keys</b>. Unlock the front door. Get out.
+    </div>
+    <button id="startbtn">Enter the house</button>
+    <p class="warn">&#9888; Headphones recommended. Contains darkness, loud sounds and jump scares.</p>
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <h1 style="letter-spacing:0.2em;">PAUSED</h1>
+    <p>The house is waiting.</p>
+    <button id="resumebtn">Resume</button>
+  </div>
+
+  <div id="death" class="overlay hidden">
+    <h1>IT FOUND YOU</h1>
+    <p>The house keeps what it catches.</p>
+    <button id="retrybtn">Try again</button>
+  </div>
+
+  <div id="win" class="overlay hidden">
+    <h1>YOU ESCAPED</h1>
+    <p id="wintime"></p>
+    <p>But Bridge Horror House never forgets a guest.</p>
+    <button id="againbtn">Play again</button>
+  </div>
+
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
